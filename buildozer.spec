@@ -5,7 +5,7 @@ package.domain = org.arcade
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas
 version = 1.0
-requirements = python3,pygame
+requirements = python3==3.11.5,pygame
 orientation = landscape
 fullscreen = 1
 android.permissions = INTERNET
