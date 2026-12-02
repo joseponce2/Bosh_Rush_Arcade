@@ -24,20 +24,24 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Guardar cache de Buildozer
+      - name: Guardar cache limpia de Buildozer
         uses: actions/cache@v4
         with:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-py311-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
       - name: Instalar dependencias del sistema y Buildozer
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential git zip unzip autoconf libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake m4
-          pip install --upgrade pip
+          pip install --upgrade "pip<24.1" "setuptools<70.0.0" "packaging<24.0" wheel
           pip install buildozer==1.5.0 cython==0.29.36
+
+      - name: Asegurar Python 3.11.5 en buildozer.spec
+        run: |
+          sed -i 's/requirements = python3,pygame/requirements = python3==3.11.5,pygame/g' buildozer.spec
 
       - name: Compilar APK con Buildozer
         run: |
@@ -48,4 +52,3 @@ jobs:
         with:
           name: BossRushArcade-APK
           path: bin/*.apk
-
