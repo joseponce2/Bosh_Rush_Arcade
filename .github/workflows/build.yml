@@ -30,7 +30,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-py311-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-py311-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
       - name: Instalar dependencias del sistema y Buildozer
         run: |
@@ -39,9 +39,9 @@ jobs:
           pip install --upgrade "pip<24.1" "setuptools<70.0.0" "packaging<24.0" wheel
           pip install buildozer==1.5.0 cython==0.29.36
 
-      - name: Asegurar Python 3.11.5 en buildozer.spec
+      - name: Fijar hostpython3 y python3 en 3.11.5
         run: |
-          sed -i 's/requirements = python3,pygame/requirements = python3==3.11.5,pygame/g' buildozer.spec
+          sed -i 's/requirements = .*/requirements = hostpython3==3.11.5,python3==3.11.5,pygame/g' buildozer.spec
 
       - name: Compilar APK con Buildozer
         run: |
