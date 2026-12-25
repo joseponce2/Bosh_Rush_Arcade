@@ -1,0 +1,46 @@
+name: Compilar APK Android
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Instalar paquetes SDK 33 y Build-Tools (aidl) usando SDK nativo de Ubuntu
+        run: |
+          SDK_DIR="/usr/local/lib/android/sdk"
+          SDKMGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+
+      - name: Instalar dependencias del sistema y Buildozer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
+          pip install --upgrade pip
+          pip install buildozer cython==0.29.33
+
+      - name: Compilar APK con Buildozer
+        env:
+          ANDROIDSDK: "/usr/local/lib/android/sdk"
+          ANDROIDAPI: "33"
+        run: |
+          buildozer -v android debug
+
+      - name: Subir APK generado
+        uses: actions/upload-artifact@v4
+        with:
+          name: BossRushArcade-APK
+          path: bin/*.apk
