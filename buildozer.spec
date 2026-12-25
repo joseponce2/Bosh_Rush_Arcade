@@ -50,3 +50,8 @@ log_level = 2
 
 # Evita advertencias al compilar en entornos Docker / GitHub Actions
 warn_on_root = 1
+
+      - name: Compilar APK con Buildozer
+        run: |
+          buildozer -v android debug > build.log 2>&1 || (tail -n 80 build.log && exit 1)
+          
