@@ -53,8 +53,18 @@ ASSETS = {}
 FUENTES = {}
 SONIDOS = {}
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-RUTA_IA_JSON = os.path.join(BASE_DIR, "ia_jefes.json")
+
+def obtener_ruta_ia():
+    """Devuelve una ruta con permisos de escritura tanto en Android como en PC."""
+    try:
+        from android.storage import app_storage_path
+        return os.path.join(app_storage_path(), "ia_jefes.json")
+    except Exception:
+        base = os.path.dirname(os.path.abspath(__file__))
+        return os.path.join(base, "ia_jefes.json")
+
+
+RUTA_IA_JSON = obtener_ruta_ia()
 
 
 def obtener_fuente(tamano, negrita=True):
@@ -145,17 +155,24 @@ def reproducir_sonido(nombre):
             pass
 
 
-# --- NEURONA ARTIFICIAL PERSISTENTE PARA JEFES 9 Y 10 ---
+# --- NEURONA ARTIFICIAL DE ENTRENAMIENTO CONTINUO (JEFES 1-8 OBSERVAN, 9-10 EJECUTAN) ---
 class NeuronaJefeIA:
-    """Modelo ligero de aprendizaje por refuerzo persistente entre sesiones."""
+    """
+    Entrena desde el inicio del juego (Jefes 1 al 8 recopilan telemetria del jugador
+    y ajustan pesos al ser superados). Los Jefes 9 y 10 ejecutan la IA entrenada
+    en tiempo real y siguen refinando sus pesos.
+    """
 
     def __init__(self, ruta_archivo=RUTA_IA_JSON):
         self.ruta = ruta_archivo
         self.estado = {
             "generacion": 1,
             "partidas_entrenadas": 0,
+            "jefes_analizados": 0,
+            "muestras_movimiento": 0,
             "pesos_patrones": [1.0, 1.0, 1.0, 1.0],
             "preferencia_zona": [0.33, 0.34, 0.33],
+            "tendencia_velocidad": 0.0,
             "factor_prediccion": 0.35,
             "tasa_aprendizaje": 0.12,
         }
@@ -180,16 +197,55 @@ class NeuronaJefeIA:
         except Exception:
             pass
 
-    def registrar_posicion_jugador(self, x_jugador):
+    def observar_jugador(self, x_jugador, vx_jugador, nivel_actual):
+        """Se ejecuta desde el Jefe 1 para aprender zonas favoritas y velocidad de esquive."""
         tercio = ANCHO_BASE / 3.0
         idx = 0 if x_jugador < tercio else (1 if x_jugador < tercio * 2 else 2)
-        lr = 0.015
+        lr = 0.014
         zonas = self.estado["preferencia_zona"]
         for i in range(3):
             objetivo = 1.0 if i == idx else 0.0
             zonas[i] = max(0.05, min(0.90, zonas[i] + lr * (objetivo - zonas[i])))
         total = sum(zonas) or 1.0
         self.estado["preferencia_zona"] = [round(z / total, 4) for z in zonas]
+
+        # Promedio movil de velocidad lateral del jugador
+        vel_prev = self.estado["tendencia_velocidad"]
+        self.estado["tendencia_velocidad"] = round(vel_prev * 0.96 + vx_jugador * 0.04, 4)
+        self.estado["muestras_movimiento"] += 1
+
+        # Si el jugador esquiva mucho en fases tempranas, aumenta ligeramente el patron asociado
+        if abs(vx_jugador) >= 4.0 and 1 <= nivel_actual <= 8:
+            patron_jefe = (nivel_actual - 1) % 4
+            pesos = self.estado["pesos_patrones"]
+            pesos[patron_jefe] = min(5.0, round(pesos[patron_jefe] + 0.004, 4))
+
+    def ajustar_por_boss_superado(self, nivel_superado, tiempo_frames, vidas_restantes):
+        """Ajusta los pesos sinapticos cada vez que el jugador derrota a un jefe (1 al 10)."""
+        lr = self.estado["tasa_aprendizaje"]
+        pesos = self.estado["pesos_patrones"]
+        patron_dominante = (nivel_superado - 1) % 4
+
+        # Si el jugador vencio rapido (< 20 seg = 1200 frames) o sin recibir mucho dano,
+        # la red refuerza los patrones alternativos y sube la capacidad de prediccion.
+        rapidez = max(0.2, min(1.5, 1200.0 / max(180.0, float(tiempo_frames))))
+        bonus_supervivencia = 1.0 + (vidas_restantes / 10.0) * 0.35
+
+        for idx in range(4):
+            if idx == patron_dominante:
+                # El jugador ya domino este patron: reducir ligeramente su peso relativo
+                pesos[idx] = max(0.35, round(pesos[idx] - (lr * 0.35), 4))
+            else:
+                # Potenciar los otros 3 patrones para sorprender al jugador en Jefes 9 y 10
+                incremento = lr * 0.45 * rapidez * bonus_supervivencia
+                pesos[idx] = min(5.0, round(pesos[idx] + incremento, 4))
+
+        # Ajustar factor de prediccion segun desempeno del jugador
+        ajuste_pred = 0.025 * rapidez
+        self.estado["factor_prediccion"] = min(0.90, round(self.estado["factor_prediccion"] + ajuste_pred, 4))
+        self.estado["jefes_analizados"] += 1
+        self.estado["generacion"] = 1 + (self.estado["jefes_analizados"] // 4)
+        self.guardar()
 
     def elegir_patron(self):
         pesos = self.estado["pesos_patrones"]
@@ -210,7 +266,7 @@ class NeuronaJefeIA:
         if 0 <= patron_idx < 4:
             if impacto_exitoso:
                 pesos[patron_idx] = min(5.0, round(pesos[patron_idx] + lr * 1.4, 4))
-                self.estado["factor_prediccion"] = min(0.85, round(self.estado["factor_prediccion"] + 0.02, 4))
+                self.estado["factor_prediccion"] = min(0.90, round(self.estado["factor_prediccion"] + 0.02, 4))
             else:
                 pesos[patron_idx] = max(0.25, round(pesos[patron_idx] - lr * 0.25, 4))
 
@@ -219,12 +275,16 @@ class NeuronaJefeIA:
         zona_fav = zonas.index(max(zonas))
         centro_zona = (zona_fav + 0.5) * (ANCHO_BASE / 3.0)
         fp = self.estado["factor_prediccion"]
-        pred_x = player_x + (player_vx * 14.0 * fp) + ((centro_zona - player_x) * 0.22 * fp)
+        vel_combinada = (player_vx * 0.75) + (self.estado["tendencia_velocidad"] * 0.25)
+        pred_x = player_x + (vel_combinada * 15.0 * fp) + ((centro_zona - player_x) * 0.24 * fp)
         return max(30.0, min(ANCHO_BASE - 30.0, pred_x))
 
     def finalizar_sesion_entrenamiento(self):
         self.estado["partidas_entrenadas"] += 1
-        self.estado["generacion"] = 1 + (self.estado["partidas_entrenadas"] // 2)
+        self.estado["generacion"] = max(
+            self.estado["generacion"],
+            1 + (self.estado["partidas_entrenadas"] // 2) + (self.estado["jefes_analizados"] // 4),
+        )
         self.guardar()
 
 
@@ -407,14 +467,12 @@ class Player(pg.sprite.Sprite):
         vel = 21.0
 
         if self.nivel_arma == 1:
-            # 3 disparos frontales (Jefes 1-3)
             self.cooldown_disparo = 9
             BalaJugador((self.rect.left + 8, cy), 0.0, -vel, all_sprites, balas_jugador)
             BalaJugador((cx, cy - 4), 0.0, -vel, all_sprites, balas_jugador)
             BalaJugador((self.rect.right - 8, cy), 0.0, -vel, all_sprites, balas_jugador)
 
         elif self.nivel_arma == 2:
-            # 5 disparos en abanico cerrado (Jefes 4-6)
             self.cooldown_disparo = 9
             angulos = (-16, -8, 0, 8, 16)
             for deg in angulos:
@@ -422,7 +480,6 @@ class Player(pg.sprite.Sprite):
                 BalaJugador((cx, cy), math.cos(rad) * vel, math.sin(rad) * vel, all_sprites, balas_jugador)
 
         elif self.nivel_arma == 3:
-            # 7 disparos en arco medio (Jefes 7-9)
             self.cooldown_disparo = 8
             angulos = (-27, -18, -9, 0, 9, 18, 27)
             for deg in angulos:
@@ -430,7 +487,6 @@ class Player(pg.sprite.Sprite):
                 BalaJugador((cx, cy), math.cos(rad) * vel, math.sin(rad) * vel, all_sprites, balas_jugador)
 
         else:
-            # Nivel 4 (Tras vencer 9 jefes): 8 estrellas en despliegue semicircular
             self.cooldown_disparo = 8
             radio_arco = 18.0
             for i in range(8):
@@ -511,6 +567,7 @@ class Boss(pg.sprite.Sprite):
         self.timer = 0
         self.angulo = 0.0
         self.velc = 0.0
+        # Jefes 1 al 8 entrenan observando; Jefes 9 y 10 aplican la IA entrenada
         self.usa_ia = nivel in (9, 10)
         self.ultimo_patron_ia = -1
 
@@ -563,8 +620,9 @@ class Boss(pg.sprite.Sprite):
         self.timer += 1
         self.angulo += (0.05 + self.nivel * 0.005) * (1.0 + furia * 0.25)
 
-        if self.usa_ia and self.timer % 12 == 0:
-            IA_GLOBAL.registrar_posicion_jugador(player_pos[0])
+        # Entrenamiento continuo desde el inicio del juego (Jefes 1 al 10)
+        if self.timer % 10 == 0:
+            IA_GLOBAL.observar_jugador(player_pos[0], player_vx, self.nivel)
 
         mult_mov = 1.0 + furia * 0.15
         self.rect.x += int(self.vx * mult_mov)
@@ -584,12 +642,14 @@ class Boss(pg.sprite.Sprite):
         self.velc = round(vel_base, 2)
 
         if self.usa_ia:
+            # Jefes 9 y 10 aplican los pesos y predicciones entrenados desde el Jefe 1
             patron = IA_GLOBAL.elegir_patron()
             self.ultimo_patron_ia = patron
             pred_x = IA_GLOBAL.predecir_objetivo_x(player_pos[0], player_vx)
             objetivo = (pred_x, player_pos[1])
             pid = patron
         else:
+            # Jefes 1 al 8 usan su patron base mientras alimentan la neurona
             patron = (self.nivel - 1) % 4
             objetivo = player_pos
             pid = -1
@@ -659,7 +719,10 @@ def dibujar_hud(surf, player, boss, nivel, score):
     pg.draw.rect(surf, (220, 230, 255), (bx, by, barra_w, barra_h), width=2, border_radius=6)
 
     f_boss = obtener_fuente(15, True)
-    etiqueta_ia = f" [IA GEN {IA_GLOBAL.estado['generacion']}]" if boss.usa_ia else ""
+    if boss.usa_ia:
+        etiqueta_ia = f" [IA ACTIVA GEN {IA_GLOBAL.estado['generacion']}]"
+    else:
+        etiqueta_ia = f" [ENTRENANDO IA: {IA_GLOBAL.estado['muestras_movimiento']}M]"
     txt_boss = f_boss.render(
         f"FASE {nivel}/10 - {boss.nombre}{etiqueta_ia} | HP: {boss.hp}/{boss.hp_max}",
         True,
@@ -857,7 +920,13 @@ def ejecutar_juego():
         if estado == ESTADO_MENU:
             dibujar_texto_centrado(lienzo, "BOSS RUSH ARCADE", 50, (0, 255, 210), -110)
             dibujar_texto_centrado(lienzo, "10 JEFES EPICOS - MODO CAMPANA", 22, (220, 230, 255), -55)
-            dibujar_texto_centrado(lienzo, f"IA JEFES 9-10: GENERACION {IA_GLOBAL.estado['generacion']} ({IA_GLOBAL.estado['partidas_entrenadas']} PARTIDAS)", 18, (255, 204, 0), -15)
+            dibujar_texto_centrado(
+                lienzo,
+                f"IA NEURONAL GEN {IA_GLOBAL.estado['generacion']} | JEFES ANALIZADOS: {IA_GLOBAL.estado['jefes_analizados']}",
+                18,
+                (255, 204, 0),
+                -15,
+            )
             dibujar_texto_centrado(lienzo, "DESARROLLADOR: JOSE PONCE", 20, (0, 255, 210), 25)
             dibujar_texto_centrado(lienzo, "TOCA O PRESIONA ENTER PARA COMENZAR", 26, (255, 220, 80), 100)
 
@@ -893,6 +962,8 @@ def ejecutar_juego():
                         if player.vidas < player.max_vidas:
                             player.vidas += 1
 
+                        # Ajustar pesos neuronales en CADA jefe superado (1 al 10)
+                        IA_GLOBAL.ajustar_por_boss_superado(nivel, boss.timer, player.vidas)
                         if boss.usa_ia:
                             IA_GLOBAL.finalizar_sesion_entrenamiento()
 
@@ -927,6 +998,8 @@ def ejecutar_juego():
                         if player.vidas <= 0:
                             if boss.usa_ia:
                                 IA_GLOBAL.finalizar_sesion_entrenamiento()
+                            else:
+                                IA_GLOBAL.guardar()
                             limpiar_memoria_fase(all_sprites, balas_jugador, balas_enemigo)
                             estado = ESTADO_GAMEOVER
 
@@ -955,13 +1028,25 @@ def ejecutar_juego():
         elif estado == ESTADO_VICTORIA:
             dibujar_texto_centrado(lienzo, "VICTORIA GALACTICA", 50, (0, 255, 160), -70)
             dibujar_texto_centrado(lienzo, f"PUNTUACION FINAL: {score}", 28, (255, 255, 255), -10)
-            dibujar_texto_centrado(lienzo, f"IA ENTRENADA: GENERACION {IA_GLOBAL.estado['generacion']}", 20, (255, 204, 0), 30)
+            dibujar_texto_centrado(
+                lienzo,
+                f"IA ENTRENADA: GENERACION {IA_GLOBAL.estado['generacion']} | PESOS: {IA_GLOBAL.estado['pesos_patrones']}",
+                18,
+                (255, 204, 0),
+                30,
+            )
             dibujar_texto_centrado(lienzo, "TOCA O PRESIONA ENTER PARA JUGAR DE NUEVO", 24, (255, 220, 80), 80)
 
         elif estado == ESTADO_GAMEOVER:
             dibujar_texto_centrado(lienzo, "NAVE DESTRUIDA", 52, (255, 70, 90), -70)
             dibujar_texto_centrado(lienzo, f"FASE ALCANZADA: {nivel}/10  |  PTS: {score}", 24, (255, 255, 255), -10)
-            dibujar_texto_centrado(lienzo, f"IA ENTRENADA: GENERACION {IA_GLOBAL.estado['generacion']}", 20, (255, 204, 0), 30)
+            dibujar_texto_centrado(
+                lienzo,
+                f"IA ENTRENADA: GENERACION {IA_GLOBAL.estado['generacion']} | JEFES ANALIZADOS: {IA_GLOBAL.estado['jefes_analizados']}",
+                18,
+                (255, 204, 0),
+                30,
+            )
             dibujar_texto_centrado(lienzo, "TOCA O PRESIONA ENTER PARA REINTENTAR", 24, (255, 220, 80), 80)
 
         if (win_w, win_h) == (ANCHO_BASE, ALTO_BASE):
