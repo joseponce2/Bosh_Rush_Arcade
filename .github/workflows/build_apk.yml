@@ -25,12 +25,14 @@ jobs:
           pip install --upgrade pip
           pip install buildozer cython==0.29.33
 
-      - name: Instalar Build-Tools 33.0.2 (aidl) en la ruta exacta de Buildozer
+      - name: Preparar Android SDK completo (tools, platform-tools, build-tools 33.0.2)
         run: |
           SDK_SYS="/usr/local/lib/android/sdk"
           SDK_BZ="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_BZ"
-          SDKMGR=$(find "$SDK_SYS" -name "sdkmanager" | head -n 1)
+          mkdir -p "$SDK_BZ/tools"
+          cp -r "$SDK_SYS/cmdline-tools/latest/"* "$SDK_BZ/tools/"
+          SDKMGR="$SDK_BZ/tools/bin/sdkmanager"
+          chmod +x "$SDKMGR"
           yes | "$SDKMGR" --sdk_root="$SDK_BZ" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --sdk_root="$SDK_BZ" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
           ls -la "$SDK_BZ/build-tools/33.0.2/aidl"
