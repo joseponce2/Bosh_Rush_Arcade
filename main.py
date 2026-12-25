@@ -4,25 +4,13 @@ import math
 import json
 import random
 import traceback
-import pygame as pg
 import gc
+import pygame as pg
 
-# --- INICIALIZACION SEGURA PARA ANDROID APK NATIVO Y ESCRITORIO (WIN7 32-BIT) ---
+# --- INICIALIZACION SEGURA PARA ANDROID APK NATIVO Y ESCRITORIO ---
 os.environ.setdefault("SDL_VIDEO_ALLOW_SCREENSAVER", "0")
 
-try:
-    pg.mixer.pre_init(44100, -16, 2, 1024)
-except Exception:
-    pass
-
-pg.init()
-
 SONIDO_HABILITADO = False
-try:
-    pg.mixer.init()
-    SONIDO_HABILITADO = True
-except Exception:
-    SONIDO_HABILITADO = False
 
 # --- CONFIGURACION BASE ---
 ANCHO_BASE = 800
@@ -198,7 +186,6 @@ class NeuronaJefeIA:
             pass
 
     def observar_jugador(self, x_jugador, vx_jugador, nivel_actual):
-        """Se ejecuta desde el Jefe 1 para aprender zonas favoritas y velocidad de esquive."""
         tercio = ANCHO_BASE / 3.0
         idx = 0 if x_jugador < tercio else (1 if x_jugador < tercio * 2 else 2)
         lr = 0.014
@@ -209,38 +196,30 @@ class NeuronaJefeIA:
         total = sum(zonas) or 1.0
         self.estado["preferencia_zona"] = [round(z / total, 4) for z in zonas]
 
-        # Promedio movil de velocidad lateral del jugador
         vel_prev = self.estado["tendencia_velocidad"]
         self.estado["tendencia_velocidad"] = round(vel_prev * 0.96 + vx_jugador * 0.04, 4)
         self.estado["muestras_movimiento"] += 1
 
-        # Si el jugador esquiva mucho en fases tempranas, aumenta ligeramente el patron asociado
         if abs(vx_jugador) >= 4.0 and 1 <= nivel_actual <= 8:
             patron_jefe = (nivel_actual - 1) % 4
             pesos = self.estado["pesos_patrones"]
             pesos[patron_jefe] = min(5.0, round(pesos[patron_jefe] + 0.004, 4))
 
     def ajustar_por_boss_superado(self, nivel_superado, tiempo_frames, vidas_restantes):
-        """Ajusta los pesos sinapticos cada vez que el jugador derrota a un jefe (1 al 10)."""
         lr = self.estado["tasa_aprendizaje"]
         pesos = self.estado["pesos_patrones"]
         patron_dominante = (nivel_superado - 1) % 4
 
-        # Si el jugador vencio rapido (< 20 seg = 1200 frames) o sin recibir mucho dano,
-        # la red refuerza los patrones alternativos y sube la capacidad de prediccion.
         rapidez = max(0.2, min(1.5, 1200.0 / max(180.0, float(tiempo_frames))))
         bonus_supervivencia = 1.0 + (vidas_restantes / 10.0) * 0.35
 
         for idx in range(4):
             if idx == patron_dominante:
-                # El jugador ya domino este patron: reducir ligeramente su peso relativo
                 pesos[idx] = max(0.35, round(pesos[idx] - (lr * 0.35), 4))
             else:
-                # Potenciar los otros 3 patrones para sorprender al jugador en Jefes 9 y 10
                 incremento = lr * 0.45 * rapidez * bonus_supervivencia
                 pesos[idx] = min(5.0, round(pesos[idx] + incremento, 4))
 
-        # Ajustar factor de prediccion segun desempeno del jugador
         ajuste_pred = 0.025 * rapidez
         self.estado["factor_prediccion"] = min(0.90, round(self.estado["factor_prediccion"] + ajuste_pred, 4))
         self.estado["jefes_analizados"] += 1
@@ -338,14 +317,11 @@ def inicializar_assets():
     rojo = (207, 20, 43)
     blanco = (255, 255, 255)
 
-    # Punta y alas superiores (Amarillo)
     pg.draw.polygon(surf_player, amarillo, [(23, 2), (34, 18), (12, 18)])
     pg.draw.polygon(surf_player, amarillo, [(12, 18), (3, 30), (14, 24)])
     pg.draw.polygon(surf_player, amarillo, [(34, 18), (43, 30), (32, 24)])
 
-    # Franja central y cabina (Azul)
     pg.draw.polygon(surf_player, azul, [(12, 18), (34, 18), (39, 30), (7, 30)])
-    # Arco de 8 estrellas blancas en la franja azul
     for i in range(8):
         ang = math.radians(205 + i * (130.0 / 7.0))
         sx = int(23 + math.cos(ang) * 11)
@@ -353,14 +329,11 @@ def inicializar_assets():
         surf_player.set_at((sx, sy), blanco)
         surf_player.set_at((sx + 1, sy), blanco)
 
-    # Base y alerones inferiores (Rojo)
     pg.draw.polygon(surf_player, rojo, [(7, 30), (39, 30), (44, 41), (23, 34), (2, 41)])
-    # Propulsores
     pg.draw.rect(surf_player, (255, 140, 40), (15, 37, 5, 10))
     pg.draw.rect(surf_player, (255, 140, 40), (26, 37, 5, 10))
     ASSETS["player"] = surf_player.convert_alpha()
 
-    # Bala jugador (Estrella blanca)
     surf_bala_p = pg.Surface((12, 12), pg.SRCALPHA)
     pg.draw.polygon(
         surf_bala_p,
@@ -369,13 +342,11 @@ def inicializar_assets():
     )
     ASSETS["bala_player"] = surf_bala_p.convert_alpha()
 
-    # Bala enemigo
     surf_bala_e = pg.Surface((14, 14), pg.SRCALPHA)
     pg.draw.circle(surf_bala_e, (255, 60, 90), (7, 7), 7)
     pg.draw.circle(surf_bala_e, (255, 220, 120), (7, 7), 3)
     ASSETS["bala_enemigo"] = surf_bala_e.convert_alpha()
 
-    # UI Tactil cacheada
     surf_pausa = pg.Surface((50, 50), pg.SRCALPHA)
     pg.draw.rect(surf_pausa, (25, 40, 70, 150), (0, 0, 50, 50), border_radius=12)
     pg.draw.rect(surf_pausa, (0, 255, 200, 210), (0, 0, 50, 50), width=2, border_radius=12)
@@ -430,7 +401,6 @@ class Player(pg.sprite.Sprite):
         self.vx_actual = 0.0
 
     def ajustar_arma_por_nivel_juego(self, nivel_juego):
-        """Nivel de arma sube cada 3 jefes vencidos (1 -> 2 -> 3 -> 4 con 8 estrellas)."""
         self.nivel_arma = min(4, 1 + ((nivel_juego - 1) // 3))
 
     def update(self):
@@ -567,7 +537,6 @@ class Boss(pg.sprite.Sprite):
         self.timer = 0
         self.angulo = 0.0
         self.velc = 0.0
-        # Jefes 1 al 8 entrenan observando; Jefes 9 y 10 aplican la IA entrenada
         self.usa_ia = nivel in (9, 10)
         self.ultimo_patron_ia = -1
 
@@ -620,7 +589,6 @@ class Boss(pg.sprite.Sprite):
         self.timer += 1
         self.angulo += (0.05 + self.nivel * 0.005) * (1.0 + furia * 0.25)
 
-        # Entrenamiento continuo desde el inicio del juego (Jefes 1 al 10)
         if self.timer % 10 == 0:
             IA_GLOBAL.observar_jugador(player_pos[0], player_vx, self.nivel)
 
@@ -642,14 +610,12 @@ class Boss(pg.sprite.Sprite):
         self.velc = round(vel_base, 2)
 
         if self.usa_ia:
-            # Jefes 9 y 10 aplican los pesos y predicciones entrenados desde el Jefe 1
             patron = IA_GLOBAL.elegir_patron()
             self.ultimo_patron_ia = patron
             pred_x = IA_GLOBAL.predecir_objetivo_x(player_pos[0], player_vx)
             objetivo = (pred_x, player_pos[1])
             pid = patron
         else:
-            # Jefes 1 al 8 usan su patron base mientras alimentan la neurona
             patron = (self.nivel - 1) % 4
             objetivo = player_pos
             pid = -1
@@ -767,11 +733,24 @@ def actualizar_direccion_pad(pos):
 
 
 def ejecutar_juego():
-    global USANDO_TACTIL, DEDO_PAD, PAD_ACTIVO, DIR_TACTIL
+    global USANDO_TACTIL, DEDO_PAD, PAD_ACTIVO, DIR_TACTIL, SONIDO_HABILITADO
+
+    # Inicializar display y fuentes dentro del bucle principal para evitar crashes en Android SDL2
+    pg.display.init()
+    pg.font.init()
+
+    try:
+        pg.mixer.init(frequency=22050, size=-16, channels=1, buffer=512)
+        SONIDO_HABILITADO = True
+    except Exception:
+        SONIDO_HABILITADO = False
 
     es_android = ("ANDROID_ROOT" in os.environ) or ("ANDROID_ARGUMENT" in os.environ)
     if es_android:
-        screen = pg.display.set_mode((0, 0), pg.FULLSCREEN)
+        info = pg.display.Info()
+        w_nat = info.current_w if info.current_w > 0 else ANCHO_BASE
+        h_nat = info.current_h if info.current_h > 0 else ALTO_BASE
+        screen = pg.display.set_mode((w_nat, h_nat), pg.FULLSCREEN)
     else:
         screen = pg.display.set_mode((ANCHO_BASE, ALTO_BASE), pg.RESIZABLE)
 
@@ -962,7 +941,6 @@ def ejecutar_juego():
                         if player.vidas < player.max_vidas:
                             player.vidas += 1
 
-                        # Ajustar pesos neuronales en CADA jefe superado (1 al 10)
                         IA_GLOBAL.ajustar_por_boss_superado(nivel, boss.timer, player.vidas)
                         if boss.usa_ia:
                             IA_GLOBAL.finalizar_sesion_entrenamiento()
