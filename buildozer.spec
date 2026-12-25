@@ -18,8 +18,8 @@ source.include_exts = py,png,jpg,kv,atlas,json,wav,ogg
 # Version de la aplicacion
 version = 1.0
 
-# Requisitos exactos compatibles con Pygame y Android (evita fallos de compilacion)
-requirements = python3==3.10.12,hostpython3==3.10.12,pygame,sdl2,sdl2_image,sdl2_mixer,sdl2_ttf,png,jpeg
+# Requisitos exactos compatibles con Pygame y Android (incluye modulo android)
+requirements = python3==3.10.12,hostpython3==3.10.12,android,pygame==2.5.2,sdl2,sdl2_image,sdl2_mixer,sdl2_ttf,png,jpeg
 
 # Orientacion horizontal en pantalla completa
 orientation = landscape
@@ -48,5 +48,5 @@ android.allow_backup = True
 # Nivel de detalle en consola (2 = verbose para ver cualquier detalle)
 log_level = 2
 
-# Evita advertencias al compilar en entornos Docker / Google Colab
+# Evita advertencias al compilar en entornos Docker / GitHub Actions
 warn_on_root = 1
