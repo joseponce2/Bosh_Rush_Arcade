@@ -18,6 +18,14 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Configurar Android SDK y Build-Tools (aidl)
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar paquetes SDK 33 y Build-Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+
       - name: Instalar dependencias del sistema y Buildozer
         run: |
           sudo apt-get update
@@ -26,6 +34,9 @@ jobs:
           pip install buildozer cython==0.29.33
 
       - name: Compilar APK con Buildozer
+        env:
+          ANDROIDSDK: ${{ env.ANDROID_HOME }}
+          ANDROIDAPI: "33"
         run: |
           buildozer -v android debug
 
