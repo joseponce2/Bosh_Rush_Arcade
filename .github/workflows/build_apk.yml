@@ -35,11 +35,11 @@ jobs:
           chmod +x "$SDKMGR"
           yes | "$SDKMGR" --sdk_root="$SDK_BZ" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --sdk_root="$SDK_BZ" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-          ls -la "$SDK_BZ/build-tools/33.0.2/aidl"
 
-      - name: Compilar APK con Buildozer
+      - name: Compilar APK con Buildozer (con log de error claro)
         run: |
-          buildozer -v android debug
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log || (echo "================ ERROR REAL ================" && grep -iE "error:|exception|failed|fatal|traceback|cannot find|no such file" build.log | tail -n 35 && echo "================ FIN DEL LOG ================" && tail -n 45 build.log && exit 1)
 
       - name: Subir APK generado
         uses: actions/upload-artifact@v4
