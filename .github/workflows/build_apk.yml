@@ -18,14 +18,17 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Instalar dependencias del sistema y Buildozer
+      - name: Instalar dependencias del sistema con Java 11 (compatible con Gradle p4a)
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
+          sudo apt-get install -y git zip unzip openjdk-11-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
+          sudo update-java-alternatives -s java-1.11.0-openjdk-amd64 || true
           pip install --upgrade pip
           pip install buildozer cython==0.29.33
 
       - name: Preparar Android SDK completo (tools, platform-tools, build-tools 33.0.2)
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-11-openjdk-amd64
         run: |
           SDK_SYS="/usr/local/lib/android/sdk"
           SDK_BZ="$HOME/.buildozer/android/platform/android-sdk"
@@ -36,7 +39,9 @@ jobs:
           yes | "$SDKMGR" --sdk_root="$SDK_BZ" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --sdk_root="$SDK_BZ" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
 
-      - name: Compilar APK con Buildozer (con log de error claro)
+      - name: Compilar APK con Buildozer
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-11-openjdk-amd64
         run: |
           set -o pipefail
           buildozer -v android debug 2>&1 | tee build.log || (echo "================ ERROR REAL ================" && grep -iE "error:|exception|failed|fatal|traceback|cannot find|no such file" build.log | tail -n 35 && echo "================ FIN DEL LOG ================" && tail -n 45 build.log && exit 1)
