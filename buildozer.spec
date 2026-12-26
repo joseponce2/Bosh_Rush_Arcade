@@ -5,9 +5,9 @@ package.name = bossrusharcade
 package.domain = org.arcade
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,wav,ogg
-version = 1.1
+version = 1.2
 
-# Icono y pantalla de bienvenida personalizados
+# Icono de la nave tricolor y pantalla de bienvenida
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = %(source.dir)s/presplash.png
 presplash.color = #080C1A

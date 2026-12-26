@@ -53,8 +53,19 @@ ASSETS = {}
 FUENTES = {}
 SONIDOS = {}
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-RUTA_IA_JSON = os.path.join(BASE_DIR, "ia_jefes.json")
+
+def obtener_ruta_ia():
+    try:
+        from android.storage import app_storage_path
+        ruta_dir = app_storage_path()
+        os.makedirs(ruta_dir, exist_ok=True)
+        return os.path.join(ruta_dir, "ia_jefes.json")
+    except Exception:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        return os.path.join(base_dir, "ia_jefes.json")
+
+
+RUTA_IA_JSON = obtener_ruta_ia()
 
 
 def obtener_fuente(tamano, negrita=True):
@@ -563,7 +574,7 @@ class Boss(pg.sprite.Sprite):
         self.timer += 1
         self.angulo += (0.05 + self.nivel * 0.005) * (1.0 + furia * 0.25)
 
-        if self.usa_ia and self.timer % 12 == 0:
+        if self.timer % 12 == 0:
             IA_GLOBAL.registrar_posicion_jugador(player_pos[0])
 
         mult_mov = 1.0 + furia * 0.15
@@ -895,6 +906,8 @@ def ejecutar_juego():
 
                         if boss.usa_ia:
                             IA_GLOBAL.finalizar_sesion_entrenamiento()
+                        else:
+                            IA_GLOBAL.guardar()
 
                         limpiar_memoria_fase(balas_enemigo, balas_jugador)
 
@@ -927,6 +940,8 @@ def ejecutar_juego():
                         if player.vidas <= 0:
                             if boss.usa_ia:
                                 IA_GLOBAL.finalizar_sesion_entrenamiento()
+                            else:
+                                IA_GLOBAL.guardar()
                             limpiar_memoria_fase(all_sprites, balas_jugador, balas_enemigo)
                             estado = ESTADO_GAMEOVER
 
