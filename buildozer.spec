@@ -5,7 +5,12 @@ package.name = bossrusharcade
 package.domain = org.arcade
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,wav,ogg
-version = 1.0
+version = 1.1
+
+# Icono y pantalla de bienvenida personalizados
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/presplash.png
+presplash.color = #080C1A
 
 requirements = python3==3.10.12,hostpython3==3.10.12,android,pygame,png,jpeg
 
