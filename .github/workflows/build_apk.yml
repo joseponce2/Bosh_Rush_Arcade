@@ -1,1 +1,48 @@
+name: Compilar APK Android
 
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Instalar dependencias del sistema y Buildozer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
+          pip install --upgrade pip
+          pip install buildozer cython==0.29.33
+
+      - name: Preparar Android SDK completo (tools, platform-tools, build-tools 33.0.2)
+        run: |
+          SDK_SYS="/usr/local/lib/android/sdk"
+          SDK_BZ="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_BZ/tools"
+          cp -r "$SDK_SYS/cmdline-tools/latest/"* "$SDK_BZ/tools/"
+          SDKMGR="$SDK_BZ/tools/bin/sdkmanager"
+          chmod +x "$SDKMGR"
+          yes | "$SDKMGR" --sdk_root="$SDK_BZ" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --sdk_root="$SDK_BZ" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+
+      - name: Compilar APK con Buildozer (con log de error claro)
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log || (echo "================ ERROR REAL ================" && grep -iE "error:|exception|failed|fatal|traceback|cannot find|no such file" build.log | tail -n 35 && echo "================ FIN DEL LOG ================" && tail -n 45 build.log && exit 1)
+
+      - name: Subir APK generado
+        uses: actions/upload-artifact@v4
+        with:
+          name: BossRushArcade-APK
+          path: bin/*.apk
